@@ -184,8 +184,28 @@ input[type='range'] {
   margin: 0 auto;
   padding: clamp(24px, 6vh, 72px) max(4vw, 20px);
 }
-.open:only-child {
+.open:not(:has(+ .recent)) {
   margin-block: auto;
+}
+.start footer {
+  display: flex;
+  justify-content: center;
+  padding: 16px 20px 20px;
+}
+.recent + footer {
+  background: var(--panel);
+}
+.start footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  color: var(--quiet);
+  font-size: 14px;
+  text-decoration: none;
+}
+.start footer a:hover {
+  color: var(--ink);
 }
 .monitor {
   aspect-ratio: 16 / 9;

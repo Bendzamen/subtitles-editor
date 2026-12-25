@@ -6,7 +6,7 @@ import pytest
 
 from app.config import Settings
 from app.jobs import UserError
-from app.translate import parse_reply, translate_cues
+from app.translate import check_server, parse_reply, translate_cues
 
 
 @pytest.fixture
@@ -25,6 +25,14 @@ def llm(settings_env):
                 {"id": "x", "object": "chat.completion", "created": 0, "model": "m",
                  "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}]}
             ).encode()  # fmt: skip
+            self.send_response(Handler.status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            data = json.dumps({"object": "list", "data": [{"id": "small", "object": "model"}]}).encode()
             self.send_response(Handler.status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -103,3 +111,27 @@ async def test_unreachable_server_gives_a_clear_error(settings_env):
 )
 def test_parse_reply_tolerates_common_formats(reply):
     assert parse_reply(reply, {1, 2}) == {1: "Ahoj"}
+
+
+async def test_batch_size_can_be_set(llm):
+    llm.reply = upper
+    llm.settings = llm.settings.model_copy(update={"translate_batch_size": 4})
+    got, failed = await run(llm, [f"line {i}" for i in range(10)])
+    assert failed == [] and len(got) == 10
+    assert max(len(c["translate"]) for c in llm.calls) == 4
+
+
+@pytest.mark.parametrize(
+    ("status", "model", "says"),
+    [(200, "small", "is ready with small"), (200, "big", "It offers: small"), (401, "small", "Check OPENAI_API_KEY")],
+)
+async def test_startup_check_says_what_is_wrong(llm, caplog, status, model, says):
+    llm.status = status
+    with caplog.at_level("INFO"):
+        await check_server(llm.settings.model_copy(update={"openai_model": model}))
+    assert says in caplog.text
+
+
+async def test_startup_check_survives_an_unreachable_server(settings_env, caplog):
+    await check_server(Settings(openai_base_url="http://127.0.0.1:9/v1", openai_api_key="test"))
+    assert "Translation may not work" in caplog.text

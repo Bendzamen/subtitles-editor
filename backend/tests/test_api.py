@@ -4,6 +4,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import get_settings
 from app.stt.catalog import MODELS
 from app.stt.device import DeviceInfo
 
@@ -127,3 +128,29 @@ def test_translation_is_off_without_a_server(server):
     _, client = server
     assert client.get("/api/status").json()["translation"]["enabled"] is False
     assert client.post("/api/translations", json={"texts": ["a"], "target": "Slovak"}).status_code == 503
+
+
+@pytest.fixture
+def limited(server, settings_env):
+    settings_env.setenv("JOBS_PER_MINUTE", "2")
+    settings_env.setenv("MAX_JOBS_PER_SESSION", "50")
+    get_settings.cache_clear()
+    return server[1]
+
+
+def test_each_address_has_its_own_limit(limited, wav_bytes):
+    def start(ip):
+        limited.cookies.clear()  # a new session does not get around it
+        return limited.post(
+            "/api/transcriptions", files={"audio": ("a.wav", wav_bytes(0.5))}, headers={"X-Real-IP": ip}
+        )
+
+    assert [start("203.0.113.7").status_code for _ in range(3)] == [202, 202, 429]
+    refused = start("203.0.113.7")
+    assert "Try again in" in refused.json()["detail"]
+    assert 0 < int(refused.headers["Retry-After"]) <= 60
+    assert start("203.0.113.8").status_code == 202
+
+
+def test_reading_is_never_limited(limited):
+    assert {limited.get("/api/status").status_code for _ in range(20)} == {200}

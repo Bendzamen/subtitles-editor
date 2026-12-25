@@ -65,6 +65,10 @@ class SttService:
     def enabled(self) -> bool:
         return self.device is not None
 
+    @property
+    def max_loaded(self) -> int:
+        return self.settings.stt_max_loaded or (1 if self.device.type == "cpu" else 2)
+
     def describe(self) -> dict:
         if not self.enabled:
             return {"enabled": False, "reason": self.reason}
@@ -89,7 +93,7 @@ class SttService:
                 return self._engines[model.id]
             _quiet_libraries()
             on_load("loading" if is_downloaded(model.repo, model.revision) else "downloading", model)
-            while len(self._engines) >= max(1, self.settings.stt_max_loaded):
+            while len(self._engines) >= self.max_loaded:
                 self._unload(next(iter(self._engines)))
             engine = FAMILIES[model.family](model.repo, self.device, model.revision)
             began = time.perf_counter()

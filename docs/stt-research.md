@@ -1,6 +1,6 @@
 # Which speech-to-text model? (December 2026)
 
-**Result:** use Cohere Transcribe 2 where it covers the language, Parakeet Ultra for Slovak, Czech and the rest of Europe, and Whisper large-v3 turbo for everything else. The old default, Whisper base, got about two of every three Slovak words wrong.
+**Result:** use Cohere Transcribe 2 where it covers the language, Parakeet Ultra for Slovak, Czech and the rest of Europe, and Whisper large-v3 turbo for everything else. Compared with Whisper large-v3, which this project used before, errors drop by about a third in Slovak, less in Czech and English, and not at all in German. The bigger differences are speed and memory.
 
 ## Measured on this project
 
@@ -8,12 +8,13 @@
 
 | Model | English | Slovak | Czech | German | Speed |
 |---|---|---|---|---|---|
-| Whisper base (old default) | 12.4% | 64.9% | 74.5% | 21.3% | 69–141x |
+| Whisper large-v3 (used before) | 5.4% | 10.7% | 12.4% | **3.5%** | about 6x |
+| Whisper base | 12.4% | 64.9% | 74.5% | 21.3% | 69–141x |
 | Whisper large-v3 turbo | 5.5% | 10.0% | 13.2% | 9.0% | 17–24x |
 | Parakeet Ultra | 4.9% | **6.8%** | **10.0%** | 4.4% | 74–123x |
-| Cohere Transcribe 2 | **3.9%** | not covered | not covered | **3.8%** | 9–30x |
+| Cohere Transcribe 2 | **3.9%** | not covered | not covered | 3.8% | 9–30x |
 
-How far to trust this: 30 clips is a small sample, so differences of a point or so mean little. In English and German, Cohere and Parakeet are close, and Parakeet is several times faster. Published results agree with these: Parakeet Ultra reports 7.0% for Slovak and 10.0% for Czech on FLEURS, and Cohere reports 4.4% on the Open ASR Leaderboard.
+How far to trust this: 30 clips is a small sample, so differences of a point or so mean little. Large-v3 was run with MLX, one clip at a time and without beam search. The earlier version of this project used faster-whisper, which searches wider and may do slightly better, and its speed on an NVIDIA card was not measured. In English and German, Cohere and Parakeet are close, and Parakeet is several times faster. Published results agree with these: Parakeet Ultra reports 7.0% for Slovak and 10.0% for Czech on FLEURS, and Cohere reports 4.4% on the Open ASR Leaderboard.
 
 ## What else was considered
 

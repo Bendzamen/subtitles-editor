@@ -14,7 +14,6 @@ from .stt.segment import CueStyle, break_lines
 
 log = logging.getLogger("subtitles.translate")
 
-BATCH = 25
 CONTEXT = 3
 PARALLEL = 3
 
@@ -27,6 +26,37 @@ Reply with JSON only, in this shape: {{"lines": [{{"n": 1, "text": "..."}}]}}
 - A sentence may run over several lines. Translate so that the lines read naturally in order.
 - Write natural, concise spoken {target}. Keep names, numbers, tone and markup such as <i>.
 - Do not translate or return the context lines."""
+
+
+def explain(status: int) -> str:
+    return {
+        401: "The translation server rejected this server's API key. Check OPENAI_API_KEY.",
+        403: "The translation server refused access. Check OPENAI_API_KEY.",
+        404: "The translation server does not know this model or address. Check OPENAI_MODEL and OPENAI_BASE_URL.",
+        429: "The translation server is receiving too many requests. Try again later.",
+    }.get(status, f"The translation server answered with error {status}.")
+
+
+async def check_server(settings: Settings) -> None:
+    """Say in the log at startup whether translation will work, instead of when the first user tries it."""
+    from openai import APIStatusError, AsyncOpenAI, OpenAIError
+
+    client = AsyncOpenAI(
+        base_url=settings.openai_base_url, api_key=settings.openai_api_key, timeout=15, max_retries=0
+    )
+    try:
+        models = [m.id for m in (await client.models.list()).data or []]
+        if settings.openai_model in models:
+            log.info("The translation server is ready with %s", settings.openai_model)
+        else:
+            log.warning("The translation server does not list OPENAI_MODEL=%s", settings.openai_model)
+            log.warning("It offers: %s%s", ", ".join(models[:10]) or "nothing", " ..." if len(models) > 10 else "")
+    except APIStatusError as error:
+        log.warning("Translation will not work: %s", explain(error.status_code))
+    except (OpenAIError, ValueError, AttributeError) as error:
+        log.warning("Translation may not work: checking the server failed (%s)", type(error).__name__)
+    finally:
+        await client.close()
 
 
 def _flat(text: str) -> str:
@@ -74,6 +104,7 @@ async def translate_cues(
     )
     gate = asyncio.Semaphore(PARALLEL)
     style = CueStyle()
+    size_limit = settings.translate_batch_size
 
     async def ask(indexes: list[int]) -> dict[int, str]:
         first, last = indexes[0], indexes[-1]
@@ -100,7 +131,7 @@ async def translate_cues(
         """Translate one batch, then retry only the missing lines in smaller pieces."""
         async with gate:
             missing = indexes
-            for size in (BATCH, 5, 1):
+            for size in (size_limit, 5, 1):
                 if size == 1 and len(missing) > 5:
                     break  # the model is not following the format; more calls would not help
                 for piece in [missing[i : i + size] for i in range(0, len(missing), size)]:
@@ -114,7 +145,7 @@ async def translate_cues(
             return missing
 
     wanted = [i for i, t in enumerate(texts) if t.strip()]
-    batches = [wanted[i : i + BATCH] for i in range(0, len(wanted), BATCH)]
+    batches = [wanted[i : i + size_limit] for i in range(0, len(wanted), size_limit)]
     try:
         async with asyncio.TaskGroup() as group:
             tasks = [group.create_task(batch(b)) for b in batches]
@@ -124,13 +155,7 @@ async def translate_cues(
     except* APIStatusError as errors:
         status = errors.exceptions[0].status_code
         log.warning("Translation server answered %s", status)
-        problem = {
-            401: "The translation server rejected this server's API key. Check OPENAI_API_KEY.",
-            403: "The translation server refused access. Check OPENAI_API_KEY.",
-            404: "The translation server does not know this model or address. Check OPENAI_MODEL and OPENAI_BASE_URL.",
-            429: "The translation server is receiving too many requests. Try again later.",
-        }.get(status, f"The translation server answered with error {status}.")
-        raise UserError(problem) from None
+        raise UserError(explain(status)) from None
     finally:
         await client.close()
     return sorted(i for t in tasks for i in t.result())

@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     stt_enabled: bool = True
     stt_device: str = "auto"  # auto | cuda | mps | cpu
     stt_models: str = "auto"  # comma-separated model ids to offer; auto = all of them
-    stt_max_loaded: int = 2  # models kept in memory at once
+    # Models kept in memory at once. Default: 1 on a CPU, where they take twice the space (up to 9 GB), otherwise 2.
+    stt_max_loaded: int | None = Field(None, ge=1)
     stt_idle_unload_seconds: int = 900
     stt_batch_size: int | None = None
 
@@ -27,12 +28,15 @@ class Settings(BaseSettings):
     max_audio_hours: float = 6
     max_jobs_per_session: int = 3
     max_queue: int = 50
+    jobs_per_minute: int = Field(5, ge=0)  # per network address and kind of job; 0 = no limit
+    client_ip_header: str = "X-Real-IP"  # set by nginx; CF-Connecting-IP behind a Cloudflare tunnel
     job_ttl_seconds: int = 6 * 3600
 
     # Translation (any OpenAI-compatible server)
     openai_base_url: str | None = None
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
+    translate_batch_size: int = Field(25, ge=1, le=100)  # subtitles per request
 
     # Web
     cookie_secure: bool = False

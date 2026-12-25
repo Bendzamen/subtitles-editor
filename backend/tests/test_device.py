@@ -6,7 +6,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from app.stt.device import detect_device, pick_dtype  # noqa: E402
+from app.stt.device import DeviceInfo, detect_device, pick_dtype  # noqa: E402
 
 
 def hardware(monkeypatch, cuda=False, mps=False, bf16=True):
@@ -48,7 +48,7 @@ def test_automatic_language_is_offered_only_with_a_model_that_can_detect_it(monk
 
     monkeypatch.setattr(service, "stt_dependencies_installed", lambda: True)
     for models, expected in (("parakeet-ultra", False), ("auto", True), ("whisper-large-v3-turbo", True)):
-        stt = service.SttService(Settings(_env_file=None, stt_device="cpu", stt_models=models))
+        stt = service.SttService(Settings(_env_file=None, stt_device="cpu", stt_models=models, stt_max_loaded=2))
         assert stt.describe()["can_detect_language"] is expected
 
 
@@ -83,7 +83,7 @@ def bare_service():
     from app.stt.device import DeviceInfo
     from app.stt.service import SttService
 
-    stt = SttService(Settings(_env_file=None, stt_enabled=False))
+    stt = SttService(Settings(_env_file=None, stt_enabled=False, stt_max_loaded=2))
     stt.device = DeviceInfo("cpu", "test")
     return stt
 
@@ -132,3 +132,13 @@ def test_a_model_that_does_not_fit_next_to_another_replaces_it(monkeypatch):
     stt._engine(second, lambda *a: None)
     assert attempts == [0, 1, 0]
     assert list(stt._engines) == [second.id]
+
+
+@pytest.mark.parametrize(("device", "setting", "expected"), [("cpu", None, 1), ("cuda", None, 2), ("cpu", 3, 3)])
+def test_models_kept_in_memory(settings_env, device, setting, expected):
+    from app.config import Settings
+    from app.stt.service import SttService
+
+    stt = SttService(Settings(_env_file=None, stt_enabled=False, stt_max_loaded=setting))
+    stt.device = DeviceInfo(device, device)
+    assert stt.max_loaded == expected

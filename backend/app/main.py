@@ -17,9 +17,10 @@ from pydantic import BaseModel, Field
 from .audio import AudioError, decode_to_pcm
 from .config import get_settings
 from .jobs import Job, JobManager, LimitReached, UserError
+from .ratelimit import RateLimit
 from .sessions import session_id
 from .stt.service import SttService
-from .translate import translate_cues
+from .translate import check_server, translate_cues
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("subtitles")
@@ -51,13 +52,17 @@ async def lifespan(app: FastAPI):
             app.state.jobs.prune()
             await asyncio.to_thread(stt.unload_idle)
 
-    keeper = asyncio.create_task(housekeeping())
+    background = [asyncio.create_task(housekeeping())]
+    if settings.translation_enabled:
+        background.append(asyncio.create_task(check_server(settings)))
     yield
-    keeper.cancel()
+    for task in background:
+        task.cancel()
     await app.state.jobs.shutdown()
 
 
 app = FastAPI(title="Subtitle Studio", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app.add_middleware(RateLimit)
 
 if get_settings().origins:
     app.add_middleware(

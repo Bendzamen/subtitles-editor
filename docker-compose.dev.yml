@@ -17,5 +17,7 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    # The 256 MB allowed for nginx is too little for npm.
+    deploy: !reset null
     ports: !override
       - "5180:5180"

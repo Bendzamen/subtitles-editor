@@ -16,6 +16,7 @@ def settings_env(monkeypatch, tmp_path):
     for name in ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL", "STT_ENABLED", "STT_DEVICE", "STT_MODELS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("JOBS_PER_MINUTE", "0")  # all tests come from one address; test_ratelimit.py covers this
     config.get_settings.cache_clear()
     yield monkeypatch
     config.get_settings.cache_clear()
