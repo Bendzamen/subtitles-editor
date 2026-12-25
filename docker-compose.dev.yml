@@ -1,0 +1,21 @@
+# Development: code is mounted and reloads as you edit. Open http://localhost:5180
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# On a Mac, scripts/dev.sh is better: Docker cannot use the Apple GPU.
+services:
+  backend:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    volumes:
+      - ./backend/app:/srv/app:ro
+
+  frontend:
+    build: !reset null
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_URL: http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports: !override
+      - "5180:5180"

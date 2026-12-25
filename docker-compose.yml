@@ -1,35 +1,37 @@
-version: '3.8'
-
+# Runs anywhere, with speech-to-text on the CPU:
+#   docker compose up -d --build
+# With an NVIDIA card, add the second file (or set COMPOSE_FILE in .env, see .env.example):
+#   docker compose -f docker-compose.yml -f docker-compose.cuda.yml up -d --build
 services:
   backend:
-    build: ./backend
-    ports:
-      - "8000:8000"
-    volumes:
-      - /tmp/subtitle_uploads:/tmp/subtitle_uploads
+    build:
+      context: ./backend
+      args:
+        STT: ${STT_BUILD:-cpu}
     environment:
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-http://host.docker.internal:3000/v1}
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-sk-placeholder}
-      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+      STT_ENABLED: ${STT_ENABLED:-true}
+      STT_DEVICE: ${STT_DEVICE:-auto}
+      STT_MODELS: ${STT_MODELS:-auto}
+      MAX_AUDIO_MB: ${MAX_AUDIO_MB:-300}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - models:/models
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
 
   frontend:
     build: ./frontend
+    environment:
+      MAX_AUDIO_MB: ${MAX_AUDIO_MB:-300}
     ports:
-      - "3001:80"
+      - "3050:80"
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  models:

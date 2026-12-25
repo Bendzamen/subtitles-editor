@@ -1,0 +1,11 @@
+# Speech-to-text. The same packages serve CUDA, Apple MPS and CPU; only the torch build differs.
+-r requirements.txt
+torch==2.16.0
+torchaudio==2.11.1
+transformers==5.27.1
+accelerate==1.16.0
+silero-vad==6.3
+onnxruntime==1.32.0
+librosa==1.0.1
+scipy==1.18.1
+soundfile==0.14.0

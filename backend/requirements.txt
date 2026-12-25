@@ -1,9 +1,8 @@
-fastapi
-uvicorn[standard]
-python-multipart
-openai-whisper
-ffmpeg-python
-openai
-aiofiles
-sse-starlette
-torch
+# The web server. Enough on its own for editing and translation; add requirements-stt.txt for speech-to-text.
+# Versions are the ones the tests were run with.
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+pydantic-settings==2.16.4
+openai==3.76.1
+numpy==2.5.5
