@@ -1,9 +1,10 @@
-# GPU override — use alongside the base compose file:
-#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
-#
-# Without this file the backend runs on CPU (int8) automatically.
+# NVIDIA card: RTX 20 or GTX 16 series or newer, driver 580 or newer (the image uses CUDA 13),
+# and the NVIDIA Container Toolkit on the host.
 services:
   backend:
+    build:
+      args:
+        STT: cuda
     deploy:
       resources:
         reservations:

@@ -1,59 +1,69 @@
+# Runs anywhere, with speech-to-text on the CPU:
+#   docker compose up -d --build
+# With an NVIDIA card, add the second file (or set COMPOSE_FILE in .env, see .env.example):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 services:
   backend:
-    build: ./backend
-    ports:
-      - "8050:8050"
-    volumes:
-      - /tmp/subtitle_uploads:/tmp/subtitle_uploads
-      - whisper_models:/models
+    build:
+      context: ./backend
+      args:
+        STT: ${STT_BUILD:-cpu}
     environment:
-      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-http://host.docker.internal:3000/v1}
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-sk-placeholder}
-      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
-      - TZ=${TZ}
+      STT_ENABLED: ${STT_ENABLED:-true}
+      STT_DEVICE: ${STT_DEVICE:-auto}
+      STT_MODELS: ${STT_MODELS:-auto}
+      STT_MAX_LOADED: ${STT_MAX_LOADED:-}
+      STT_IDLE_UNLOAD_SECONDS: ${STT_IDLE_UNLOAD_SECONDS:-}
+      STT_BATCH_SIZE: ${STT_BATCH_SIZE:-}
+      MAX_AUDIO_MB: ${MAX_AUDIO_MB:-300}
+      MAX_AUDIO_HOURS: ${MAX_AUDIO_HOURS:-}
+      JOBS_PER_MINUTE: ${JOBS_PER_MINUTE:-}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      TRANSLATE_BATCH_SIZE: ${TRANSLATE_BATCH_SIZE:-}
+      OMP_NUM_THREADS: ${BACKEND_CPUS:-4} # as many threads as the CPUs allowed below, or they fight each other
+      TZ: ${TZ:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - models:/models
+    # Not published on purpose: everything goes through the frontend, which tells the backend who is asking.
     deploy:
       resources:
         limits:
-          cpus: '4'
-          memory: 12G
-        reservations:
-          cpus: '1'
-          memory: 4G
+          cpus: "${BACKEND_CPUS:-4}"
+          memory: ${BACKEND_MEMORY:-12G}
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8050/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
 
   frontend:
     build: ./frontend
-    ports:
-      - "3001:80"
     environment:
-      - TZ=${TZ}
+      MAX_AUDIO_MB: ${MAX_AUDIO_MB:-300}
+      TZ: ${TZ:-}
+    ports:
+      - "${WEB_PORT:-3001}:80"
     depends_on:
       - backend
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          cpus: "0.5"
           memory: 256M
+    restart: unless-stopped
 
-  #cloudflared:
-  #  image: cloudflare/cloudflared:2025.8.1
-  #  restart: unless-stopped
-  #  command: tunnel --no-autoupdate run
-  #  environment:
-  #    TUNNEL_TOKEN: "${TUNNEL_TOKEN}"
+  # Puts the site on your own domain through Cloudflare. Set COMPOSE_PROFILES=tunnel in .env to turn it on.
+  cloudflared:
+    image: cloudflare/cloudflared:2025.8.1
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - frontend
+    restart: unless-stopped
 
 volumes:
-  whisper_models:
+  models:
